@@ -10,6 +10,10 @@
 #include "include/v8config.h"
 #include "src/base/bounds.h"
 #include "src/common/globals.h"
+#include "src/sandbox/code-pointer-table.h"
+#include "src/sandbox/external-pointer-table.h"
+#include "src/sandbox/js-dispatch-table.h"
+#include "src/sandbox/trusted-pointer-table.h"
 
 #if V8_ENABLE_WEBASSEMBLY
 #include "src/trap-handler/trap-handler.h"
@@ -229,6 +233,18 @@ class V8_EXPORT_PRIVATE Sandbox {
   };
   const SandboxedPointerConstants& constants() const { return constants_; }
 
+  // Per-sandbox indirection table accessors. Each sandbox owns its own
+  // instances of these tables, ensuring that table entries from one sandbox
+  // cannot be accessed or corrupted from within another sandbox.
+  JSDispatchTable* js_dispatch_table() { return &js_dispatch_table_; }
+  CodePointerTable* code_pointer_table() { return &code_pointer_table_; }
+  TrustedPointerTable* trusted_pointer_table() {
+    return &trusted_pointer_table_;
+  }
+  ExternalPointerTable* external_pointer_table() {
+    return &external_pointer_table_;
+  }
+
   Address base_address() const { return reinterpret_cast<Address>(&base_); }
   Address end_address() const { return reinterpret_cast<Address>(&end_); }
   Address size_address() const { return reinterpret_cast<Address>(&size_); }
@@ -325,6 +341,17 @@ class V8_EXPORT_PRIVATE Sandbox {
 
   // Constant objects inside this sandbox.
   SandboxedPointerConstants constants_;
+
+  // Per-sandbox indirection tables. These tables are allocated outside the
+  // sandbox's virtual address reservation and contain entries that map handles
+  // (indices) to code pointers, external pointers, and other trusted data.
+  // By making these tables per-sandbox, we ensure that an attacker who gains
+  // arbitrary read/write within one sandbox cannot access or corrupt table
+  // entries belonging to another sandbox.
+  JSDispatchTable js_dispatch_table_;
+  CodePointerTable code_pointer_table_;
+  TrustedPointerTable trusted_pointer_table_;
+  ExternalPointerTable external_pointer_table_;
 
   // Besides the address space reservation for the sandbox, we also try to
   // reserve the first four gigabytes of the virtual address space (with an

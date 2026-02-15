@@ -15,7 +15,10 @@
 #include "src/base/virtual-address-space-page-allocator.h"
 #include "src/base/virtual-address-space.h"
 #include "src/flags/flags.h"
+#include "src/sandbox/code-pointer-table-inl.h"
+#include "src/sandbox/external-entity-table-inl.h"
 #include "src/sandbox/hardware-support.h"
+#include "src/sandbox/js-dispatch-table-inl.h"
 #include "src/sandbox/sandboxed-pointer.h"
 #include "src/sandbox/testing.h"
 #include "src/utils/allocation.h"
@@ -371,6 +374,15 @@ void Sandbox::FinishInitialization() {
   CHECK(success || is_partially_reserved());
 
   InitializeConstants();
+
+  // Initialize per-sandbox indirection tables. These tables are allocated
+  // outside the sandbox's virtual address reservation (from the platform's
+  // VirtualAddressSpace), ensuring that an in-sandbox attacker cannot directly
+  // corrupt table entries.
+  js_dispatch_table_.Initialize();
+  code_pointer_table_.Initialize();
+  trusted_pointer_table_.Initialize();
+  external_pointer_table_.Initialize();
 }
 
 void Sandbox::InitializeConstants() {
@@ -381,6 +393,14 @@ void Sandbox::InitializeConstants() {
 
 void Sandbox::TearDown() {
   if (initialized_) {
+    // Tear down per-sandbox indirection tables before releasing the sandbox's
+    // address space. Tables must be fully torn down before their backing memory
+    // is released.
+    external_pointer_table_.TearDown();
+    trusted_pointer_table_.TearDown();
+    code_pointer_table_.TearDown();
+    js_dispatch_table_.TearDown();
+
 #if V8_ENABLE_WEBASSEMBLY && V8_TRAP_HANDLER_SUPPORTED
     if (trap_handler_initialized_) {
       trap_handler::UnregisterV8Sandbox(base(), size());

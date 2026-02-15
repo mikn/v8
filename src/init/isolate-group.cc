@@ -132,7 +132,8 @@ IsolateGroup::~IsolateGroup() {
   }
 
 #ifdef V8_ENABLE_SANDBOX
-  code_pointer_table_.TearDown();
+  // CodePointerTable is now owned by the Sandbox and torn down during
+  // Sandbox::TearDown().
   trusted_range_.Free();
 #endif  // V8_ENABLE_SANDBOX
 
@@ -196,7 +197,8 @@ void IsolateGroup::Initialize(bool process_wide, Sandbox* sandbox) {
   trusted_pointer_compression_cage_ = &trusted_range_;
   sandbox_ = sandbox;
 
-  code_pointer_table()->Initialize();
+  // CodePointerTable is now initialized by the Sandbox during
+  // Sandbox::FinishInitialization(). No need to initialize it here.
   optimizing_compile_task_executor_ =
       std::make_unique<OptimizingCompileTaskExecutor>();
 
@@ -341,6 +343,10 @@ ReadOnlyArtifacts* IsolateGroup::InitializeReadOnlyArtifacts() {
 #ifdef V8_ENABLE_SANDBOX
 std::weak_ptr<PageAllocator> IsolateGroup::GetBackingStorePageAllocator() {
   return sandbox()->page_allocator_weak();
+}
+
+CodePointerTable* IsolateGroup::code_pointer_table() {
+  return sandbox_->code_pointer_table();
 }
 #endif  // V8_ENABLE_SANDBOX
 

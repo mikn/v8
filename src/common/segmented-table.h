@@ -233,8 +233,23 @@ class V8_EXPORT_PRIVATE SegmentedTable {
   // initial segment, and populating the freelist.
   void Initialize();
 
+  // Initializes this table as a non-owning view of another table's backing
+  // memory. The view shares the same virtual address space and base pointer as
+  // the source table, but has its own segment pool. The source table must
+  // outlive this view. This is used for per-Isolate table instances that share
+  // backing memory with a per-Sandbox table.
+  void InitializeAsView(const SegmentedTable& source);
+
   // Deallocates all memory associated with this table.
   void TearDown();
+
+  // Tears down a table that was initialized as a view via InitializeAsView().
+  // Does not free the backing memory (which is owned by the source table).
+  void TearDownView();
+
+  // Returns true if this table owns its backing memory (i.e., was initialized
+  // via Initialize() rather than InitializeAsView()).
+  bool owns_backing_memory() const { return owns_backing_; }
 
   // The pointer to the base of the virtual address space backing this table.
   // All entry accesses happen through this pointer.
@@ -255,6 +270,12 @@ class V8_EXPORT_PRIVATE SegmentedTable {
   std::array<std::atomic<uint32_t>, kSegmentPoolSize> segment_pool_ = {};
   // Used during set-up of read only segments.
   uint32_t read_only_segments_used_ = 0;
+
+  // Whether this table owns its backing memory. Tables initialized via
+  // InitializeAsView() do not own their backing memory and must be torn down
+  // via TearDownView() instead of TearDown(). This flag is stored in what
+  // would otherwise be padding bytes, so it does not increase the struct size.
+  bool owns_backing_ = true;
 };
 
 }  // namespace internal

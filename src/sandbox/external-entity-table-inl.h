@@ -78,6 +78,17 @@ void ExternalEntityTable<Entry, size>::Initialize() {
 }
 
 template <typename Entry, size_t size>
+void ExternalEntityTable<Entry, size>::InitializeAsView(
+    const ExternalEntityTable& source) {
+  // Initialize the base SegmentedTable as a non-owning view. This sets up
+  // vas_ and base_ to share the source table's backing memory without
+  // allocating new virtual address space.
+  Base::InitializeAsView(source);
+  // Do NOT allocate read-only segments - they are shared with the source
+  // table's backing memory and already exist.
+}
+
+template <typename Entry, size_t size>
 void ExternalEntityTable<Entry, size>::TearDown() {
   DCHECK(this->is_initialized());
 
@@ -88,6 +99,14 @@ void ExternalEntityTable<Entry, size>::TearDown() {
   }
 
   Base::TearDown();
+}
+
+template <typename Entry, size_t size>
+void ExternalEntityTable<Entry, size>::TearDownView() {
+  DCHECK(this->is_initialized());
+  DCHECK(!this->owns_backing_memory());
+  // Do NOT free read-only segments - they belong to the source table.
+  Base::TearDownView();
 }
 
 template <typename Entry, size_t size>

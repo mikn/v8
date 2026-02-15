@@ -119,6 +119,7 @@ void SegmentedTable<Entry, size>::Initialize() {
 #endif  // V8_TARGET_ARCH_64_BIT
 
   base_ = reinterpret_cast<Entry*>(vas_->base());
+  owns_backing_ = true;
 
   if (kUseSegmentPool) {
     for (size_t i = 0; i < kSegmentPoolSize; ++i) {
@@ -131,8 +132,28 @@ void SegmentedTable<Entry, size>::Initialize() {
 }
 
 template <typename Entry, size_t size>
+void SegmentedTable<Entry, size>::InitializeAsView(
+    const SegmentedTable& source) {
+  DCHECK(!is_initialized());
+  DCHECK_EQ(vas_, nullptr);
+  DCHECK(source.is_initialized());
+
+  vas_ = source.vas_;
+  base_ = source.base_;
+  owns_backing_ = false;
+
+  if (kUseSegmentPool) {
+    for (size_t i = 0; i < kSegmentPoolSize; ++i) {
+      segment_pool_[i].store(kSegmentPoolFreeEntry, std::memory_order_release);
+    }
+    segment_pool_grow_mutex_ = new base::Mutex();
+  }
+}
+
+template <typename Entry, size_t size>
 void SegmentedTable<Entry, size>::TearDown() {
   DCHECK(is_initialized());
+  DCHECK(owns_backing_);
 
 #ifdef V8_ENABLE_MEMORY_CORRUPTION_API
   SandboxTesting::UnregisterSafeMemoryRegion(vas_->base());
@@ -140,12 +161,27 @@ void SegmentedTable<Entry, size>::TearDown() {
 
   if (segment_pool_grow_mutex_) {
     delete segment_pool_grow_mutex_;
+    segment_pool_grow_mutex_ = nullptr;
   }
 
   base_ = nullptr;
 #ifdef V8_TARGET_ARCH_64_BIT
   delete vas_;
 #endif
+  vas_ = nullptr;
+}
+
+template <typename Entry, size_t size>
+void SegmentedTable<Entry, size>::TearDownView() {
+  DCHECK(is_initialized());
+  DCHECK(!owns_backing_);
+
+  if (segment_pool_grow_mutex_) {
+    delete segment_pool_grow_mutex_;
+    segment_pool_grow_mutex_ = nullptr;
+  }
+
+  base_ = nullptr;
   vas_ = nullptr;
 }
 

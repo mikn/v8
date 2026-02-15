@@ -239,8 +239,16 @@ class V8_EXPORT_PRIVATE ExternalEntityTable
   // initial segment, and populating the freelist.
   void Initialize();
 
+  // Initializes this table as a non-owning view of another table's backing
+  // memory. The view shares the same virtual address space and base pointer as
+  // the source table. The source table must outlive this view.
+  void InitializeAsView(const ExternalEntityTable& source);
+
   // Deallocates all memory associated with this table.
   void TearDown();
+
+  // Tears down a table that was initialized as a view via InitializeAsView().
+  void TearDownView();
 
   // Initializes the given space for use with this table.
   void InitializeSpace(Space* space);
